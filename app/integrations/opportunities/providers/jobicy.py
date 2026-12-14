@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 import time
 from datetime import datetime, timezone
+from html import unescape
 from typing import Any
 
 import httpx
@@ -34,7 +35,7 @@ class JobicyProvider(BaseOpportunityProvider):
             payload = await self._request_json(
                 "GET",
                 self.BASE_URL,
-                params={"count": min(50, self.settings.max_results_per_provider)},
+                params={"count": 50},
             )
             jobs = payload.get("jobs")
             if not isinstance(jobs, list):
@@ -49,13 +50,30 @@ class JobicyProvider(BaseOpportunityProvider):
                 if not title or not url.startswith(("https://", "http://")):
                     continue
                 geo = str(job.get("jobGeo") or "Remote").strip()
-                job_type = str(job.get("jobType") or "").strip()
+                job_type_value = job.get("jobType") or job.get("jobTypeSlugs") or []
+                job_type = (
+                    " ".join(map(str, job_type_value))
+                    if isinstance(job_type_value, list)
+                    else str(job_type_value).strip()
+                )
                 published = self._date(job.get("pubDate"))
+                raw_description = str(
+                    job.get("jobDescription") or job.get("jobExcerpt") or ""
+                )
+                description = unescape(
+                    re.sub(r"<[^>]+>", " ", raw_description)
+                )
+                industry = job.get("jobIndustry") or []
+                industry = (
+                    " ".join(map(str, industry))
+                    if isinstance(industry, list)
+                    else str(industry)
+                )
                 records.append({
                     "provider": self.provider_name,
                     "external_id": str(job.get("id") or url),
                     "title": title,
-                    "description": str(job.get("jobDescription") or "")[:10000] or None,
+                    "description": description[:10000] or None,
                     "opportunity_type": "internship" if "intern" in job_type.casefold() else "other",
                     "organizer": str(job.get("companyName") or "").strip() or None,
                     "official_url": url,
@@ -64,9 +82,10 @@ class JobicyProvider(BaseOpportunityProvider):
                     "location": geo[:255] or "Remote",
                     "is_remote": True,
                     "published_at": published,
+                    "registration_deadline": self._date(job.get("expiryDate")),
                     "opportunity_metadata": {
                         "job_type": job_type,
-                        "industry": job.get("jobIndustry"),
+                        "industry": industry,
                         "source": "Jobicy",
                         "salary_min": job.get("annualSalaryMin"),
                         "salary_max": job.get("annualSalaryMax"),
@@ -82,6 +101,7 @@ class JobicyProvider(BaseOpportunityProvider):
                 str(record.get("organizer") or ""),
                 str(record.get("opportunity_metadata", {}).get("industry") or ""),
                 str(record.get("opportunity_metadata", {}).get("job_type") or ""),
+                str(record.get("description") or ""),
             )).casefold()
             matched = sum(1 for term in set(terms) if term in searchable)
             if matched >= (1 if len(set(terms)) == 1 else (len(set(terms)) + 1) // 2):

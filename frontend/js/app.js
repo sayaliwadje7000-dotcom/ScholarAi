@@ -107,10 +107,6 @@ document.addEventListener("DOMContentLoaded", () => {
             description: "Search academic papers and books by topic."
         },
 
-        "Opportunities": {
-            description: "Find current remote roles and internships."
-        },
-
         "Recommendations": {
             description: "Explore ranked academic resources for your learning goals."
         }
@@ -1124,7 +1120,7 @@ console.log(
         "Study with AI": "AI Assistant",
         "My documents": "My Documents",
         "Discover resources": "Learning Resources",
-        "Explore opportunities": "Opportunities",
+        "Recommendations": "Recommendations",
         "Find resources": "Learning Resources"
     };
 

@@ -239,19 +239,6 @@
         });
     }
 
-    async function discoverOpportunities(query, limit = 20) {
-        return request("/api/v1/opportunities/discover", {
-            method: "POST",
-            body: JSON.stringify({
-                query,
-                is_remote: null,
-                limit_per_provider: Math.min(50, Math.max(1, limit)),
-                max_results: Math.min(100, Math.max(1, limit)),
-                ranking_limit: Math.min(100, Math.max(1, limit)),
-            }),
-        });
-    }
-
     async function generateRecommendations(payload) {
         return request("/api/v1/recommendations/generate", {
             method: "POST",
@@ -291,7 +278,6 @@
         getDocumentStatus,
         askDocuments,
         discoverResources,
-        discoverOpportunities,
         generateRecommendations,
         submitRecommendationFeedback,
         recordLearningActivity,

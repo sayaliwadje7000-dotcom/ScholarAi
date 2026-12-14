@@ -101,21 +101,6 @@
         return markup;
     }
 
-    function renderOpportunities() {
-        return page("Opportunities", "Search remote roles, internships, and Python community events. Listings link to their source.", `
-            <article class="feature-card feature-form-card">
-                <h2>Find roles and learning events</h2>
-                <form id="opportunity-form" class="feature-form feature-inline-form">
-                    <label for="opportunity-query">Role, skill, workshop, or field</label>
-                    <input id="opportunity-query" name="query" maxlength="300" required placeholder="e.g. Python workshop or data science internship">
-                    <button class="search-submit" type="submit">Search opportunities</button>
-                </form>
-                <p id="opportunity-status" class="feature-status" role="status"></p>
-                <div id="opportunity-results" class="resource-results" aria-live="polite"></div>
-                <p class="feature-note">Remote jobs come from Jobicy. Python community events come from Python.org. Check the source page for location, eligibility, and dates.</p>
-            </article>`);
-    }
-
     async function submitUpload(form) {
         const file = form.elements.file.files?.[0];
         const status = document.getElementById("document-upload-status");
@@ -202,36 +187,6 @@
         }
     }
 
-    async function submitOpportunities(form) {
-        const status = document.getElementById("opportunity-status");
-        const results = document.getElementById("opportunity-results");
-        const button = form.querySelector("button[type=submit]");
-        const query = form.elements.query.value.trim();
-        button.disabled = true;
-        status.textContent = "Searching current roles and event listings…";
-        results.innerHTML = "";
-        try {
-            const response = await window.ScholarAIAPI.discoverOpportunities(query, 20);
-            const opportunities = response.opportunities || [];
-            status.textContent = `Found ${opportunities.length} listings${response.providers_failed?.length ? "; some sources were unavailable" : ""}.`;
-            results.innerHTML = opportunities.map(item => {
-                const opportunity = item.opportunity || item;
-                const url = opportunity.application_url || opportunity.official_url || opportunity.source_url;
-                if (!url) return "";
-                return `<article class="resource-card">
-                    <p class="resource-meta">${html(opportunity.opportunity_type || "Remote role")}${opportunity.location ? ` · ${html(opportunity.location)}` : " · Remote"}</p>
-                    <h3><a href="${html(url)}" target="_blank" rel="noopener noreferrer">${html(opportunity.title)}</a></h3>
-                    <p>${html(opportunity.description || "Open the original listing for role details.").slice(0, 700)}</p>
-                    ${opportunity.organizer ? `<span>${html(opportunity.organizer)}</span>` : ""}
-                </article>`;
-            }).join("") || "<p>No current listings matched. Try another role or skill.</p>";
-        } catch (error) {
-            status.textContent = error.message || "Opportunity search failed. Please try again.";
-        } finally {
-            button.disabled = false;
-        }
-    }
-
     function cleanDescription(value) {
         if (!value) return "";
         const parsed = new DOMParser().parseFromString(String(value), "text/html");
@@ -262,8 +217,6 @@
             event.preventDefault(); void submitDocumentQuestion(event.target);
         } else if (event.target.id === "recommendation-form") {
             event.preventDefault(); void submitRecommendations(event.target);
-        } else if (event.target.id === "opportunity-form") {
-            event.preventDefault(); void submitOpportunities(event.target);
         }
     });
 
@@ -282,8 +235,7 @@
     window.ScholarAIFeatures = Object.freeze({
         render: name => name === "My Documents" ? renderDocuments()
             : name === "Learning Resources" ? renderRecommendations("Learning Resources")
-                : name === "Recommendations" ? renderRecommendations()
-                    : name === "Opportunities" ? renderOpportunities() : null,
+                : name === "Recommendations" ? renderRecommendations() : null,
     });
 })();
 

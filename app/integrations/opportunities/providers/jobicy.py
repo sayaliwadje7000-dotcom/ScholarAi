@@ -81,6 +81,9 @@ class JobicyProvider(BaseOpportunityProvider):
                     "application_url": url,
                     "location": geo[:255] or "Remote",
                     "is_remote": True,
+                    # The deadline evaluator accepts lifecycle states
+                    # only, whereas OpportunityCreate defaults to discovered.
+                    "status": "unknown",
                     "published_at": published,
                     "registration_deadline": self._date(job.get("expiryDate")),
                     "opportunity_metadata": {

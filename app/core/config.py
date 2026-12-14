@@ -162,6 +162,13 @@ def load_settings() -> Settings:
         "",
     ).strip()
 
+    # Managed Postgres providers commonly return postgresql:// URLs.
+    # The production image installs psycopg 3, so select that driver explicitly.
+    if database_url.startswith("postgres://"):
+        database_url = "postgresql+psycopg://" + database_url[len("postgres://"):]
+    elif database_url.startswith("postgresql://"):
+        database_url = "postgresql+psycopg://" + database_url[len("postgresql://"):]
+
     log_level = os.getenv(
         "LOG_LEVEL",
         "INFO",

@@ -217,4 +217,4 @@ def test_home_endpoint():
 
     assert response.status_code == 200
 
-    assert response.json()["application"] == "ScholarAI"
+    assert response.headers["content-type"].startswith("text/html")

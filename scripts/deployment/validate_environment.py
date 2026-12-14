@@ -210,6 +210,7 @@ def validate_environment(
 
             if parsed_database.scheme not in {
                 "postgresql",
+                "postgres",
                 "postgresql+psycopg",
             }:
 

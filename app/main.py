@@ -1,7 +1,10 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import Depends, FastAPI
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.api.auth import router as auth_router
 from sqlalchemy import text
@@ -106,6 +109,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
+
 
 # ============================================================
 # APPLICATION SECURITY MIDDLEWARE
@@ -151,11 +156,7 @@ app.add_middleware(
 
 @app.get("/")
 def home():
-    return {
-        "application": "ScholarAI",
-        "message": "Welcome to ScholarAI!",
-        "status": "running",
-    }
+    return FileResponse(FRONTEND_DIR / "index.html")
 
 
 @app.get("/health")
@@ -300,3 +301,6 @@ app.include_router(
     prefix="/api/v1/sessions",
     tags=["Sessions"],
 )
+
+app.mount("/css", StaticFiles(directory=FRONTEND_DIR / "css"), name="frontend-css")
+app.mount("/js", StaticFiles(directory=FRONTEND_DIR / "js"), name="frontend-js")

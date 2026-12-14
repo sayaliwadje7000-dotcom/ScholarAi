@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: scholarai
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    startCommand: >-
+      sh -c 'python -m scripts.deployment.prepare_database
+      && alembic upgrade head
+      && exec uvicorn app.main:app --host 0.0.0.0 --port $PORT
+      --proxy-headers --forwarded-allow-ips=*'
+    envVars:
+      - key: SCHOLARAI_ENVIRONMENT
+        value: production
+      - key: SCHOLARAI_DEBUG
+        value: "false"
+      - key: SCHOLARAI_JWT_SECRET_KEY
+        generateValue: true
+      - key: SCHOLARAI_FRONTEND_ORIGIN
+        fromService:
+          name: scholarai
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: DATABASE_URL
+        sync: false
+      - key: POSTGRES_PASSWORD
+        generateValue: true

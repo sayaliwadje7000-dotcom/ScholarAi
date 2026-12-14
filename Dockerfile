@@ -27,6 +27,8 @@ RUN python -m pip install --upgrade pip \
 COPY app ./app
 COPY alembic ./alembic
 COPY alembic.ini .
+COPY frontend ./frontend
+COPY scripts ./scripts
 
 # Create non-root user and persistent storage directories.
 RUN groupadd --system scholarai \

@@ -48,11 +48,8 @@ def test_home_endpoint():
     response = client.get("/")
 
     assert response.status_code == 200
-
-    data = response.json()
-
-    assert data["application"] == "ScholarAI"
-    assert data["status"] == "running"
+    assert response.headers["content-type"].startswith("text/html")
+    assert "ScholarAI" in response.text
 
 
 def test_health_endpoint():

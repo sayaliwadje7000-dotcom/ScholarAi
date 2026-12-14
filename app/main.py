@@ -64,6 +64,16 @@ from app.services.llm_providers.provider_setup import (
     register_default_llm_providers,
 )
 
+from app.integrations.educational_resources.registry import (
+    ResourceProviderRegistry,
+)
+from app.services.educational_resources.discovery_service import (
+    ResourceDiscoveryService,
+)
+from app.services.educational_resources.recommendation_service import (
+    ResourceRecommendationService,
+)
+
 
 from app.security.permissions import require_student_or_admin
 
@@ -87,6 +97,14 @@ async def lifespan(app: FastAPI):
         opportunity_registry
     )
 
+    resource_provider_registry = ResourceProviderRegistry()
+    app.state.resource_provider_registry = resource_provider_registry
+    app.state.resource_recommendation_service = (
+        ResourceRecommendationService(
+            ResourceDiscoveryService(resource_provider_registry)
+        )
+    )
+
     # Register configured default LLM providers.
     # Registration is idempotent in provider_setup.py.
     register_default_llm_providers()
@@ -95,6 +113,7 @@ async def lifespan(app: FastAPI):
         yield
 
     finally:
+        await resource_provider_registry.close()
         await opportunity_registry.close()
 
 

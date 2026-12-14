@@ -122,6 +122,10 @@ class ResourceProviderRegistry:
             self._providers.keys()
         )
 
+    def list(self) -> list[str]:
+        """Return provider names using the discovery registry contract."""
+        return self.list_providers()
+
     async def health_check(self) -> dict:
 
         return {

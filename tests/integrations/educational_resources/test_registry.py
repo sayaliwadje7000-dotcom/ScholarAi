@@ -31,6 +31,7 @@ def test_registry_registers_available_providers():
         "openalex",
         "youtube",
     ]
+    assert registry.list() == registry.list_providers()
 
     import asyncio
     asyncio.run(registry.close())

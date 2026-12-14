@@ -43,9 +43,10 @@
     async function rawRequest(endpoint, options = {}, withAuth = true) {
         const controller = new AbortController();
         const timeoutId = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+        const isFormData = options.body instanceof FormData;
         const headers = {
             Accept: "application/json",
-            ...(options.body ? { "Content-Type": "application/json" } : {}),
+            ...(options.body && !isFormData ? { "Content-Type": "application/json" } : {}),
             ...options.headers,
         };
         const token = withAuth && sessionStorage.getItem(ACCESS_TOKEN_KEY);
@@ -210,6 +211,55 @@
         return request("/health", {}, false);
     }
 
+    async function uploadDocument(file) {
+        const body = new FormData();
+        body.append("file", file);
+        return request("/api/v1/documents", { method: "POST", body });
+    }
+
+    async function listDocuments() {
+        return request("/api/v1/documents?limit=100");
+    }
+
+    async function getDocumentStatus(id) {
+        return request(`/api/v1/documents/${encodeURIComponent(id)}/status`);
+    }
+
+    async function askDocuments(query, documentId = null) {
+        return request("/api/v1/rag/ask", {
+            method: "POST",
+            body: JSON.stringify({ query, document_id: documentId || null, limit: 8 }),
+        });
+    }
+
+    async function discoverResources(query, limit = 10) {
+        return request("/api/v1/resources/recommendations", {
+            method: "POST",
+            body: JSON.stringify({ query, limit_per_provider: Math.min(50, Math.max(1, limit)) }),
+        });
+    }
+
+    async function generateRecommendations(payload) {
+        return request("/api/v1/recommendations/generate", {
+            method: "POST",
+            body: JSON.stringify(payload),
+        });
+    }
+
+    async function submitRecommendationFeedback(id, feedbackType) {
+        return request(`/api/v1/recommendations/${encodeURIComponent(id)}/feedback`, {
+            method: "POST",
+            body: JSON.stringify({ feedback_type: feedbackType }),
+        });
+    }
+
+    async function recordLearningActivity(payload) {
+        return request("/api/v1/learning-activities/", {
+            method: "POST",
+            body: JSON.stringify(payload),
+        });
+    }
+
     window.ScholarAIAPI = Object.freeze({
         login,
         register,
@@ -223,5 +273,13 @@
         deleteConversation,
         clearConversation,
         checkHealth,
+        uploadDocument,
+        listDocuments,
+        getDocumentStatus,
+        askDocuments,
+        discoverResources,
+        generateRecommendations,
+        submitRecommendationFeedback,
+        recordLearningActivity,
     });
 })();

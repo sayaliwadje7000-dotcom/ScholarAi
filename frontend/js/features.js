@@ -154,8 +154,15 @@
                 const pages = citation.page_numbers?.length ? ` · pages ${citation.page_numbers.join(", ")}` : "";
                 return `<li>Document ${html(String(citation.document_id).slice(0, 8))}${html(pages)}</li>`;
             }).join("");
-            output.innerHTML = `<h3>Answer ${response.grounded ? "· grounded in your documents" : "· no matching passage found"}</h3>
-                <p>${html(response.answer).replace(/\n/g, "<br>")}</p>
+            const formattedAnswer = window.ScholarAIFormat?.renderMarkdown
+                ? window.ScholarAIFormat.renderMarkdown(response.answer)
+                : `<p>${html(response.answer).replace(/\n/g, "<br>")}</p>`;
+            const answerLabel = response.grounded
+                ? "Answer grounded in your documents"
+                : "General AI response (not grounded in your documents)";
+            output.innerHTML = `<h3>${answerLabel}</h3>
+                ${response.grounded ? "" : '<p class="feature-grounding-note">No matching passage was found in your PDFs. Treat this response as general AI guidance, not as information verified against your documents.</p>'}
+                <div class="feature-answer-content">${formattedAnswer}</div>
                 ${citations ? `<h4>Sources</h4><ul>${citations}</ul>` : ""}`;
         } catch (error) {
             output.textContent = error.message || "Document question answering is unavailable.";
@@ -249,6 +256,18 @@
                 activity_metadata: { topic, style, question_count: Number(count), difficulty: level },
             }).catch(() => {});
             window.dispatchEvent(new CustomEvent("scholarai:practice", { detail: { prompt } }));
+        }
+    });
+
+    document.addEventListener("keydown", event => {
+        if (
+            event.target.id === "document-question" &&
+            event.key === "Enter" &&
+            !event.shiftKey &&
+            !event.isComposing
+        ) {
+            event.preventDefault();
+            event.target.form?.requestSubmit();
         }
     });
 

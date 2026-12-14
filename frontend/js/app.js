@@ -371,6 +371,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
 }
 
+    window.ScholarAIFormat = Object.freeze({ renderMarkdown });
+
     async function loadConversations() {
         try {
             const data = await window.ScholarAIAPI.listConversations();

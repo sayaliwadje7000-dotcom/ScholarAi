@@ -140,14 +140,14 @@ document.addEventListener("DOMContentLoaded", () => {
     // CONVERSATION STORAGE
     // ==========================================================
 
-    const STORAGE_KEY = "scholarai-conversations-v1";
+    const PINNED_STORAGE_KEY = "scholarai-pinned-conversations-v1";
 
     let conversations = [];
     let activeConversationId = null;
     let chatRequestInProgress = false;
 
     function makeId() {
-        return `conversation-${Date.now()}-${Math.random()
+        return `local-${Date.now()}-${Math.random()
             .toString(36)
             .slice(2, 9)}`;
     }
@@ -377,20 +377,20 @@ document.addEventListener("DOMContentLoaded", () => {
 
 }
 
-    function loadConversations() {
+    async function loadConversations() {
         try {
-            const stored = JSON.parse(
-                localStorage.getItem(STORAGE_KEY) || "[]"
-            );
-
-            conversations = Array.isArray(stored)
-                ? stored.filter(item =>
-                    item &&
-                    typeof item.id === "string" &&
-                    typeof item.title === "string" &&
-                    Array.isArray(item.messages)
-                )
-                : [];
+            const data = await window.ScholarAIAPI.listConversations();
+            const pinnedIds = new Set(JSON.parse(
+                localStorage.getItem(PINNED_STORAGE_KEY) || "[]"
+            ));
+            conversations = (data.conversations || []).map(item => ({
+                id: item.id,
+                title: item.title || "New conversation",
+                pinned: pinnedIds.has(item.id),
+                createdAt: Date.parse(item.created_at) || Date.now(),
+                updatedAt: Date.parse(item.updated_at) || Date.now(),
+                messages: []
+            }));
 
         } catch (error) {
             console.warn(
@@ -401,39 +401,24 @@ document.addEventListener("DOMContentLoaded", () => {
             conversations = [];
 
             showToast(
-                "Saved conversations could not be loaded.",
+                "Conversation history could not be loaded.",
                 "warning",
                 5000
             );
         }
 
-        conversations.forEach(conversation => {
-            conversation.pinned = Boolean(conversation.pinned);
-
-            conversation.messages = conversation.messages.filter(
-                message =>
-                    message &&
-                    (
-                        message.role === "user" ||
-                        message.role === "assistant"
-                    ) &&
-                    typeof message.text === "string"
-            );
-
-            conversation.updatedAt =
-                Number(conversation.updatedAt) || Date.now();
-        });
-
         conversations.sort((a, b) => b.updatedAt - a.updatedAt);
-
-        activeConversationId = conversations[0]?.id || null;
+        if (!conversations.some(item => item.id === activeConversationId)) {
+            activeConversationId = conversations[0]?.id || null;
+        }
+        renderConversationHistory();
     }
 
     function saveConversations() {
         try {
             localStorage.setItem(
-                STORAGE_KEY,
-                JSON.stringify(conversations)
+                PINNED_STORAGE_KEY,
+                JSON.stringify(conversations.filter(item => item.pinned).map(item => item.id))
             );
 
         } catch (error) {
@@ -443,7 +428,7 @@ document.addEventListener("DOMContentLoaded", () => {
             );
 
             showToast(
-                "Your conversation could not be saved. Check your browser storage.",
+                "Your pinned conversations could not be saved in this browser.",
                 "error",
                 5000
             );
@@ -477,6 +462,35 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         return conversation;
+    }
+
+    async function openConversation(conversation) {
+        activeConversationId = conversation.id;
+        renderConversationHistory();
+        navigate("AI Assistant");
+        if (conversation.id.startsWith("local-")) {
+            renderAssistant();
+            return;
+        }
+        try {
+            await hydrateConversation(conversation);
+            renderConversationHistory();
+            if (getActiveConversation()?.id === conversation.id) renderAssistant();
+        } catch (error) {
+            showToast(error.message || "This conversation could not be loaded.", "error", 5000);
+        }
+    }
+
+    async function hydrateConversation(conversation) {
+        if (!conversation || conversation.id.startsWith("local-")) return;
+        const detail = await window.ScholarAIAPI.getConversation(conversation.id);
+        conversation.title = detail.title || "New conversation";
+        conversation.messages = (detail.messages || []).map(message => ({
+            role: message.role,
+            text: message.content,
+            timestamp: Date.parse(message.created_at) || Date.now()
+        }));
+        conversation.updatedAt = Date.parse(detail.updated_at) || Date.now();
     }
 
     // ==========================================================
@@ -822,6 +836,10 @@ document.addEventListener("DOMContentLoaded", () => {
             conversation = createConversation(false);
         }
 
+        addMessageToConversation(conversation, role, text);
+    }
+
+    function addMessageToConversation(conversation, role, text) {
         conversation.messages.push({
             role,
             text,
@@ -956,12 +974,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 conversationId
             );
 
-            // Avoid displaying a response in another conversation.
-            const stillActive = getActiveConversation();
-
-            if (!stillActive || stillActive.id !== conversationId) {
-                return;
-            }
+            const shouldRender = activeConversationId === conversationId;
 
             if (
                 typeof response?.answer !== "string" ||
@@ -970,8 +983,16 @@ document.addEventListener("DOMContentLoaded", () => {
                 throw new Error("The backend returned an empty answer.");
             }
 
-            // Save the assistant's answer.
-            addMessage("assistant", response.answer);
+            // The backend creates and persists the conversation on its first turn.
+            if (conversationId.startsWith("local-")) {
+                conversation.id = response.conversation_id;
+                if (shouldRender) activeConversationId = response.conversation_id;
+            }
+
+            // Keep the response attached to its conversation, even if the user switched tabs.
+            addMessageToConversation(conversation, "assistant", response.answer);
+
+            if (!shouldRender) return;
 
             // Render the question and answer in the conversation.
             renderAssistant();
@@ -1059,7 +1080,7 @@ console.log(
     // RENAME CONVERSATION
     // ==========================================================
 
-    function renameConversation(conversation) {
+    async function renameConversation(conversation) {
         const proposed = window.prompt(
             "Enter a new conversation title:",
             conversation.title
@@ -1079,8 +1100,19 @@ console.log(
             return;
         }
 
-        conversation.title = title.slice(0, 80);
-        conversation.updatedAt = Date.now();
+        try {
+            const saved = conversation.id.startsWith("local-")
+                ? { title: title.slice(0, 80) }
+                : await window.ScholarAIAPI.renameConversation(
+                    conversation.id,
+                    title.slice(0, 80)
+                );
+            conversation.title = saved.title;
+            conversation.updatedAt = Date.now();
+        } catch (error) {
+            showToast(error.message || "This conversation could not be renamed.", "error", 5000);
+            return;
+        }
 
         saveConversations();
         renderConversationHistory();
@@ -1096,13 +1128,22 @@ console.log(
     // DELETE CONVERSATION
     // ==========================================================
 
-    function deleteConversation(conversation) {
+    async function deleteConversation(conversation) {
         const confirmed = window.confirm(
             `Delete "${conversation.title}"? This cannot be undone.`
         );
 
         if (!confirmed) {
             return;
+        }
+
+        if (!conversation.id.startsWith("local-")) {
+            try {
+                await window.ScholarAIAPI.deleteConversation(conversation.id);
+            } catch (error) {
+                showToast(error.message || "This conversation could not be deleted.", "error", 5000);
+                return;
+            }
         }
 
         conversations = conversations.filter(
@@ -1364,9 +1405,7 @@ document.addEventListener("click", async event => {
             historyAction.dataset.conversationAction;
 
         if (action === "open") {
-            activeConversationId = conversation.id;
-            renderConversationHistory();
-            navigate("AI Assistant");
+            void openConversation(conversation);
 
         } else if (action === "pin") {
             conversation.pinned = !conversation.pinned;
@@ -1383,10 +1422,10 @@ document.addEventListener("click", async event => {
             );
 
         } else if (action === "rename") {
-            renameConversation(conversation);
+            void renameConversation(conversation);
 
         } else if (action === "delete") {
-            deleteConversation(conversation);
+            void deleteConversation(conversation);
         }
 
         return;
@@ -1402,7 +1441,7 @@ document.addEventListener("click", async event => {
         const conversation = getActiveConversation();
 
         if (conversation) {
-            renameConversation(conversation);
+            void renameConversation(conversation);
         }
 
         return;
@@ -1438,6 +1477,15 @@ document.addEventListener("click", async event => {
             "Clear all messages in this conversation?"
         )) {
             return;
+        }
+
+        if (!conversation.id.startsWith("local-")) {
+            try {
+                await window.ScholarAIAPI.clearConversation(conversation.id);
+            } catch (error) {
+                showToast(error.message || "This conversation could not be cleared.", "error", 5000);
+                return;
+            }
         }
 
         conversation.messages = [];
@@ -1492,7 +1540,19 @@ document.addEventListener("keydown", event => {
 // FORM SUBMISSION
 // ==========================================================
 
-document.addEventListener("submit", event => {
+document.addEventListener("submit", async event => {
+    if (event.target.id === "login-form") {
+        event.preventDefault();
+        await submitLogin(event.target);
+        return;
+    }
+
+    if (event.target.id === "register-form") {
+        event.preventDefault();
+        await submitRegistration(event.target);
+        return;
+    }
+
 
     if (event.target.id === "assistant-chat-form") {
         event.preventDefault();
@@ -1609,7 +1669,6 @@ window.addEventListener("popstate", event => {
 // INITIALIZE APPLICATION
 // ==========================================================
 
-loadConversations();
 renderConversationHistory();
 
 let initialHash = "Overview";
@@ -1631,6 +1690,127 @@ navigate(
 );
 
 console.log("ScholarAI Phase 4.3 initialized.");
+
+const appLayout = document.querySelector(".app-layout");
+const authGate = document.getElementById("auth-gate");
+const authError = document.getElementById("auth-error");
+const loginForm = document.getElementById("login-form");
+const registerForm = document.getElementById("register-form");
+
+function showAuthError(message) {
+    authError.textContent = message;
+    authError.hidden = false;
+}
+
+function showAuthentication() {
+    appLayout.hidden = true;
+    authGate.hidden = false;
+    authError.hidden = true;
+    loginForm.hidden = false;
+    registerForm.hidden = true;
+    document.getElementById("login-email")?.focus();
+}
+
+async function enterWorkspace(user) {
+    authGate.hidden = true;
+    appLayout.hidden = false;
+    document.querySelector(".profile-name").textContent = user.full_name;
+    document.querySelector(".avatar").textContent = user.full_name.trim().charAt(0).toUpperCase();
+    await loadConversations();
+    const active = getActiveConversation();
+    if (active) {
+        try {
+            await hydrateConversation(active);
+            renderConversationHistory();
+        } catch (error) {
+            showToast(error.message || "Conversation history could not be loaded.", "error", 5000);
+        }
+    }
+}
+
+async function submitLogin(form) {
+    authError.hidden = true;
+    const submitButton = form.querySelector('button[type="submit"]');
+    submitButton.disabled = true;
+    submitButton.textContent = "Signing in…";
+    try {
+        const user = await window.ScholarAIAPI.login(
+            form.elements.email.value.trim(),
+            form.elements.password.value
+        );
+        await enterWorkspace(user);
+        form.reset();
+    } catch (error) {
+        showAuthError(error.message || "Unable to sign in.");
+    } finally {
+        submitButton.disabled = false;
+        submitButton.textContent = "Sign in";
+    }
+}
+
+async function submitRegistration(form) {
+    authError.hidden = true;
+    const submitButton = form.querySelector('button[type="submit"]');
+    submitButton.disabled = true;
+    submitButton.textContent = "Creating account…";
+    try {
+        await window.ScholarAIAPI.register(
+            form.elements.full_name.value.trim(),
+            form.elements.email.value.trim(),
+            form.elements.password.value
+        );
+        const user = await window.ScholarAIAPI.login(
+            form.elements.email.value.trim(),
+            form.elements.password.value
+        );
+        await enterWorkspace(user);
+        form.reset();
+    } catch (error) {
+        showAuthError(error.message || "Unable to create your account.");
+    } finally {
+        submitButton.disabled = false;
+        submitButton.textContent = "Create account";
+    }
+}
+
+document.getElementById("show-register").addEventListener("click", () => {
+    authError.hidden = true;
+    document.getElementById("auth-title").textContent = "Create your ScholarAI account";
+    loginForm.hidden = true;
+    registerForm.hidden = false;
+    document.getElementById("register-name").focus();
+});
+
+document.getElementById("show-login").addEventListener("click", () => {
+    authError.hidden = true;
+    document.getElementById("auth-title").textContent = "Sign in to ScholarAI";
+    registerForm.hidden = true;
+    loginForm.hidden = false;
+    document.getElementById("login-email").focus();
+});
+
+document.getElementById("logout-button").addEventListener("click", async () => {
+    try {
+        await window.ScholarAIAPI.logout();
+    } catch (error) {
+        showToast(error.message || "Unable to sign out cleanly.", "warning");
+    }
+    conversations = [];
+    activeConversationId = null;
+    renderConversationHistory();
+    showAuthentication();
+});
+
+window.addEventListener("scholarai:unauthorized", showAuthentication);
+
+void (async () => {
+    const user = await window.ScholarAIAPI.restoreSession();
+    if (user) {
+        await enterWorkspace(user);
+    } else {
+        showAuthentication();
+    }
+})();
 
 
 // ==========================================================

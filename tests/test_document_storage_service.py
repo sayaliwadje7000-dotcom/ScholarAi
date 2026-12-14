@@ -14,6 +14,8 @@ from app.services.document_storage_service import (
     calculate_sha256,
     delete_document,
     get_document_path,
+    _write_file_atomically,
+    DocumentStorageWriteError,
     resolve_storage_path,
     sanitize_filename,
     save_document,
@@ -438,6 +440,15 @@ def test_save_document(
 
     assert stored_path.read_bytes() == valid_pdf
 
+
+def test_atomic_publish_does_not_replace_existing_file(tmp_path):
+    destination = tmp_path / "existing.pdf"
+    destination.write_bytes(b"original")
+
+    with pytest.raises(DocumentStorageWriteError):
+        _write_file_atomically(destination, b"replacement")
+
+    assert destination.read_bytes() == b"original"
 
 def test_saved_checksum_matches_content(
     valid_pdf,

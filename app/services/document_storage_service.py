@@ -423,8 +423,9 @@ def _write_file_atomically(
     """
     Write content to a unique temporary file.
 
-    Publish the completed file using an atomic hard-link
-    operation so an existing destination cannot be overwritten.
+    Publish the completed file atomically without replacing an
+    existing destination. POSIX uses a hard link; Windows uses
+    its no-replace rename operation.
 
     The temporary file and destination must be on the same
     filesystem.
@@ -459,12 +460,13 @@ def _write_file_atomically(
             file.flush()
             os.fsync(file.fileno())
 
-        # Atomic publication without replacing an existing file.
-        # os.link fails if destination already exists.
-        os.link(
-            temporary_path,
-            destination,
-        )
+        # Both operations publish atomically and fail if the target
+        # already exists. Windows hard links can be denied by policy,
+        # while os.rename provides the same no-replace behavior there.
+        if os.name == "nt":
+            os.rename(temporary_path, destination)
+        else:
+            os.link(temporary_path, destination)
 
     except FileExistsError as exc:
         raise DocumentStorageWriteError(

@@ -17,7 +17,7 @@
 </head>
 
 <body>
-    <div class="app-layout">
+    <div class="app-layout" hidden>
 
         <!-- Sidebar -->
         <aside class="sidebar">
@@ -141,6 +141,8 @@
                         <span class="status-dot"></span>
                         Workspace preview
                     </span>
+
+                    <button id="logout-button" class="button button-secondary" type="button">Sign out</button>
 
                     <button
                         class="icon-button"
@@ -365,6 +367,39 @@
             </div>
         </main>
     </div>
+
+    <section class="auth-gate" id="auth-gate" hidden aria-labelledby="auth-title">
+        <div class="auth-card">
+            <a href="#" class="brand auth-brand" aria-label="ScholarAI home">
+                <span class="brand-icon">S</span>
+                <span class="brand-name">Scholar<span>AI</span></span>
+            </a>
+            <h1 id="auth-title">Sign in to ScholarAI</h1>
+            <p class="auth-description">Access your learning workspace and saved conversations.</p>
+            <p class="auth-error" id="auth-error" role="alert" hidden></p>
+
+            <form id="login-form" class="auth-form">
+                <label for="login-email">Email</label>
+                <input id="login-email" name="email" type="email" autocomplete="username" required>
+                <label for="login-password">Password</label>
+                <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+                <button class="search-submit auth-submit" type="submit">Sign in</button>
+                <p>New to ScholarAI? <button type="button" class="auth-link" id="show-register">Create an account</button></p>
+            </form>
+
+            <form id="register-form" class="auth-form" hidden>
+                <label for="register-name">Full name</label>
+                <input id="register-name" name="full_name" type="text" autocomplete="name" minlength="2" maxlength="150" required>
+                <label for="register-email">Email</label>
+                <input id="register-email" name="email" type="email" autocomplete="email" required>
+                <label for="register-password">Password</label>
+                <input id="register-password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+                <button class="search-submit auth-submit" type="submit">Create account</button>
+                <p>Already registered? <button type="button" class="auth-link" id="show-login">Sign in</button></p>
+            </form>
+        </div>
+    </section>
+
 <!-- ScholarAI Toast Notifications -->
 <div
     id="toast-container"

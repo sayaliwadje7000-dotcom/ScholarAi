@@ -19,6 +19,8 @@ from fastapi import (
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
+from app.api.dependencies import get_current_user
+from app.models.user import User
 
 from app.schemas.auth import (
     UserRegistrationRequest,
@@ -44,6 +46,13 @@ from app.security.token_exceptions import TokenCreationError
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+@router.get("/me", response_model=UserRegistrationResponse)
+def get_authenticated_user(
+    current_user: User = Depends(get_current_user),
+) -> UserRegistrationResponse:
+    return UserRegistrationResponse.model_validate(current_user)
 
 
 @router.post(

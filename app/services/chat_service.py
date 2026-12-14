@@ -64,6 +64,7 @@ def _select_response_format(
 async def generate_chat_response(
     message: str,
     *,
+    conversation_context: str | None = None,
     llm_generator=None,
 ) -> str:
 
@@ -90,7 +91,7 @@ async def generate_chat_response(
 
     classification = query_classification_service.classify(
         query=message,
-        has_conversation_context=False,
+        has_conversation_context=bool(conversation_context),
         has_document_context=False,
     )
 
@@ -112,10 +113,13 @@ async def generate_chat_response(
         # STEP 3: QUERY REWRITING
         # =================================================
 
-        rewrite_result = query_rewriting_service.rewrite(
-            query=message,
-            classification=classification,
-        )
+        rewrite_arguments = {
+            "query": message,
+            "classification": classification,
+        }
+        if conversation_context:
+            rewrite_arguments["conversation_context"] = conversation_context
+        rewrite_result = query_rewriting_service.rewrite(**rewrite_arguments)
 
         logger.info(
             "ScholarAI query rewritten",

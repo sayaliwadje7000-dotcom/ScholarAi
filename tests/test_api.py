@@ -6,12 +6,14 @@ from fastapi.testclient import TestClient
 from app.main import app
 import uuid
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 from app.api.dependencies import get_current_user
 from app.database.session import get_db
 from app.services.role_service import role_service
 
 client = TestClient(app)
+api_db = MagicMock()
 @pytest.fixture(autouse=True)
 def authenticated_test_user(monkeypatch):
     user = SimpleNamespace(
@@ -21,8 +23,11 @@ def authenticated_test_user(monkeypatch):
 
     previous_overrides = dict(app.dependency_overrides)
 
+    api_db.reset_mock()
+    api_db.scalar.return_value = None
+
     app.dependency_overrides[get_current_user] = lambda: user
-    app.dependency_overrides[get_db] = lambda: object()
+    app.dependency_overrides[get_db] = lambda: api_db
 
     monkeypatch.setattr(
         role_service,
@@ -88,7 +93,9 @@ def test_chat_endpoint(mock_generate):
         "Machine learning enables computers to learn patterns "
         "from data and make predictions."
     )
-    assert data["conversation_id"] is None
+    assert uuid.UUID(data["conversation_id"])
+    saved_messages = api_db.add_all.call_args.args[0]
+    assert [message.role for message in saved_messages] == ["user", "assistant"]
 
     mock_generate.assert_awaited_once_with(
         "Explain machine learning."
@@ -122,19 +129,59 @@ def test_chat_strips_message_whitespace(mock_generate):
     "app.api.chat.generate_chat_response",
     new_callable=AsyncMock,
 )
-def test_chat_preserves_conversation_id(mock_generate):
-    mock_generate.return_value = "This is a test answer."
-
+def test_chat_rejects_unknown_conversation_id(mock_generate):
+    conversation_id = str(uuid.uuid4())
     response = client.post(
         "/api/v1/chat",
         json={
             "message": "Explain neural networks.",
-            "conversation_id": "conversation-123",
+            "conversation_id": conversation_id,
+        },
+    )
+
+    assert response.status_code == 404
+    mock_generate.assert_not_awaited()
+
+
+@patch("app.api.chat.conversation_context_service.get_conversation_context")
+@patch("app.api.chat.generate_chat_response", new_callable=AsyncMock)
+def test_chat_uses_owned_history_and_persists_follow_up(
+    mock_generate,
+    mock_get_context,
+):
+    conversation_id = uuid.uuid4()
+    api_db.scalar.return_value = SimpleNamespace(
+        id=conversation_id,
+        user_id=uuid.uuid4(),
+        title="Earlier question",
+        is_archived=False,
+    )
+    mock_get_context.return_value = SimpleNamespace(messages=[
+        SimpleNamespace(role="user", content="Explain binary search."),
+        SimpleNamespace(role="assistant", content="It searches sorted data."),
+    ])
+    mock_generate.return_value = "It divides the remaining range in half."
+
+    response = client.post(
+        "/api/v1/chat",
+        json={
+            "message": "How does it reduce the search space?",
+            "conversation_id": str(conversation_id),
         },
     )
 
     assert response.status_code == 200
-    assert response.json()["conversation_id"] == "conversation-123"
+    assert response.json()["conversation_id"] == str(conversation_id)
+    mock_generate.assert_awaited_once_with(
+        "How does it reduce the search space?",
+        conversation_context=(
+            "user: Explain binary search.\n"
+            "assistant: It searches sorted data."
+        ),
+    )
+    assert [message.role for message in api_db.add_all.call_args.args[0]] == [
+        "user", "assistant"
+    ]
 
 
 @patch(

@@ -1,4 +1,6 @@
 
+from uuid import UUID
+
 from pydantic import BaseModel, Field, field_validator
 
 
@@ -10,9 +12,8 @@ class ChatRequest(BaseModel):
         description="The student's academic question.",
     )
 
-    conversation_id: str | None = Field(
+    conversation_id: UUID | None = Field(
         default=None,
-        min_length=1,
         description="The ID of an existing conversation, if available.",
     )
 
@@ -26,25 +27,8 @@ class ChatRequest(BaseModel):
 
         return value
 
-    @field_validator("conversation_id")
-    @classmethod
-    def validate_conversation_id(
-        cls,
-        value: str | None,
-    ) -> str | None:
-        if value is not None:
-            value = value.strip()
-
-            if not value:
-                raise ValueError(
-                    "Conversation ID cannot contain only whitespace."
-                )
-
-        return value
-
-
 class ChatResponse(BaseModel):
     answer: str
-    conversation_id: str | None
+    conversation_id: UUID
     status: str
 

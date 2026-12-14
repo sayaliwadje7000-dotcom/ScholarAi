@@ -11,6 +11,7 @@ from app.api.hybrid_recommendations import (
     router as hybrid_recommendations_router,
 )
 from app.api.chat import router as chat_router
+from app.api.conversations import router as conversations_router
 from app.api.documents import router as documents_router
 from app.api.retrieval import router as retrieval_router
 from app.api.rag import router as rag_router
@@ -279,6 +280,13 @@ app.include_router(
     auth_router,
     prefix="/api/v1/auth",
     tags=["Authentication"],
+)
+
+app.include_router(
+    conversations_router,
+    prefix="/api/v1/conversations",
+    tags=["Conversations"],
+    dependencies=[Depends(require_student_or_admin)],
 )
 from app.api.role_management import router as role_management_router
 

@@ -77,6 +77,8 @@ def test_login_api_success(monkeypatch):
         assert "password" not in body
 
         assert "access_token" in body
+        assert isinstance(body["refresh_token"], str)
+        assert len(body["refresh_token"]) > 0
 
         assert isinstance(body["access_token"], str)
         assert len(body["access_token"]) > 0

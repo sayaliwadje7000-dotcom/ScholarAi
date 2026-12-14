@@ -12,6 +12,7 @@ from app.integrations.opportunities.exceptions import (
 
 from app.integrations.opportunities.providers import (
     AdzunaProvider,
+    JobicyProvider,
 )
 
 
@@ -49,6 +50,13 @@ class OpportunityProviderRegistry:
             self._register_available_providers()
 
     def _register_available_providers(self):
+
+        # Jobicy's public feed requires no credentials. It is cached by
+        # the provider for one hour to respect the source's usage guidance.
+        self._providers["jobicy"] = JobicyProvider(
+            client=self.client,
+            settings=self.settings,
+        )
 
         provider_definitions = {
             "adzuna": (
@@ -143,3 +151,4 @@ class OpportunityProviderRegistry:
     ):
 
         await self.close()
+

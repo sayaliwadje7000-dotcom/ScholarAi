@@ -609,3 +609,25 @@ class ResourceRelevanceRanker:
                 resource.external_id.casefold(),
             ),
         )
+
+    def is_close_topic_match(
+        self,
+        resource: ExternalResource,
+        query: str,
+    ) -> bool:
+        """Keep results whose title or subject directly matches a query."""
+        query_terms = set(self._tokenize(query))
+        if not query_terms:
+            return False
+
+        title_subject_terms = set(self._tokenize(
+            f"{resource.title} {resource.subject or ''}"
+        ))
+        matched = query_terms & title_subject_terms
+        coverage = len(matched) / len(query_terms)
+        required_coverage = 1.0 if len(query_terms) <= 2 else 0.6
+        return (
+            coverage >= required_coverage
+            and self._relevance_score(resource) >= 12.0
+        )
+

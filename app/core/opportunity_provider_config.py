@@ -24,7 +24,7 @@ def _get_bool(name: str, default: bool) -> bool:
 @dataclass(frozen=True, slots=True)
 class OpportunityProviderSettings:
 
-    enabled: bool = False
+    enabled: bool = True
 
     adzuna_enabled: bool = False
     adzuna_app_id: str | None = None
@@ -75,7 +75,7 @@ class OpportunityProviderSettings:
     def from_environment(cls):
 
         return cls(
-            enabled=_get_bool("OPPORTUNITY_DISCOVERY_ENABLED", False),
+            enabled=_get_bool("OPPORTUNITY_DISCOVERY_ENABLED", True),
             adzuna_enabled=_get_bool("ADZUNA_PROVIDER_ENABLED", False),
 
             adzuna_app_id=os.getenv("ADZUNA_APP_ID"),
@@ -97,3 +97,4 @@ class OpportunityProviderSettings:
 @lru_cache(maxsize=1)
 def get_opportunity_provider_settings():
     return OpportunityProviderSettings.from_environment()
+

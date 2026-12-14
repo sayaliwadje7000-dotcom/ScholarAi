@@ -495,6 +495,18 @@ class ResourceDiscoveryService:
             )
         )
 
+        # A result must match the requested topic in its title or
+        # subject. Description-only matches routinely surfaced broad,
+        # unrelated records for specific academic searches.
+        ranked_resources = [
+            resource
+            for resource in ranked_resources
+            if self.relevance_ranker.is_close_topic_match(
+                resource,
+                request.query,
+            )
+        ]
+
         # -----------------------------------------------------
         # Step 7: Convert ranked resources into API responses.
         # -----------------------------------------------------
@@ -518,3 +530,4 @@ class ResourceDiscoveryService:
             providers_failed=failed_providers,
             retrieved_at=datetime.now(timezone.utc),
         )
+

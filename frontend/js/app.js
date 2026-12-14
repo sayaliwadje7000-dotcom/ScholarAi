@@ -103,26 +103,12 @@ document.addEventListener("DOMContentLoaded", () => {
             description: "Manage your academic study materials."
         },
 
-        "Practice & Tests": {
-            description: "Prepare, practise, and evaluate your knowledge."
-        },
-
         "Learning Resources": {
-            description: "Discover useful educational materials.",
-            message:
-                "Educational videos, websites, and learning resources will be integrated in the resource discovery phases."
+            description: "Search academic papers and books by topic."
         },
 
         "Opportunities": {
-            description: "Discover opportunities relevant to your goals.",
-            message:
-                "Hackathons, internships, and other opportunities will be developed in the live opportunities phase."
-        },
-
-        "Learning Progress": {
-            description: "Understand your learning activity and progress.",
-            message:
-                "Learning analytics and progress tracking will be implemented in later phases."
+            description: "Find current remote roles and internships."
         },
 
         "Recommendations": {
@@ -742,41 +728,6 @@ document.addEventListener("DOMContentLoaded", () => {
     // PLACEHOLDER PAGES
     // ==========================================================
 
-    function renderPlaceholder(name) {
-        const page = pages[name];
-
-        dashboard.innerHTML = `
-            <section class="navigation-page">
-                <div class="navigation-page-heading">
-                    <p class="navigation-page-eyebrow">SCHOLARAI WORKSPACE</p>
-                    <h1>${escapeHTML(name)}</h1>
-
-                    <p class="navigation-page-description">
-                        ${escapeHTML(page.description)}
-                    </p>
-                </div>
-
-                <article class="navigation-placeholder-card">
-                    <div
-                        class="navigation-placeholder-icon"
-                        aria-hidden="true"
-                    >S</div>
-
-                    <h2>${escapeHTML(name)}</h2>
-
-                    <p>${escapeHTML(
-                        page.message ||
-                        "This feature will be implemented in a later roadmap phase."
-                    )}</p>
-
-                    <span class="navigation-status">
-                        Feature development in progress
-                    </span>
-                </article>
-            </section>
-        `;
-    }
-
     // ==========================================================
     // NAVIGATION
     // ==========================================================
@@ -792,11 +743,7 @@ document.addEventListener("DOMContentLoaded", () => {
             renderAssistant();
         } else {
             const featurePage = window.ScholarAIFeatures?.render(name);
-            if (featurePage) {
-                dashboard.innerHTML = featurePage;
-            } else {
-                renderPlaceholder(name);
-            }
+            dashboard.innerHTML = featurePage || overviewHTML;
         }
 
         navItems.forEach(item => {
@@ -1176,10 +1123,9 @@ console.log(
     const cardDestinations = {
         "Study with AI": "AI Assistant",
         "My documents": "My Documents",
-        "Test your knowledge": "Practice & Tests",
         "Discover resources": "Learning Resources",
         "Explore opportunities": "Opportunities",
-        "Track your growth": "Learning Progress"
+        "Find resources": "Learning Resources"
     };
 
     function getCardDestination(card) {
@@ -1618,19 +1564,6 @@ document.addEventListener("submit", async event => {
     }
 });
 
-window.addEventListener("scholarai:practice", event => {
-    navigate("AI Assistant");
-    const input = document.getElementById("assistant-chat-input");
-    const form = document.getElementById("assistant-chat-form");
-    if (!input || !form) {
-        showToast("The practice assistant could not be opened.", "error");
-        return;
-    }
-    input.value = event.detail?.prompt || "";
-    form.requestSubmit();
-});
-
-
 // ==========================================================
 // ENTER TO SEND; SHIFT+ENTER FOR A NEW LINE
 // ==========================================================
@@ -1981,3 +1914,4 @@ document.addEventListener("click", async function (event) {
         }, 1500);
     }
 });
+

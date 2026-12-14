@@ -86,27 +86,8 @@
         await loadDocuments();
     }
 
-    function renderPractice() {
-        return page("Practice & Tests", "Create a topic-based practice set and answer it with ScholarAI. Ask the assistant to score your responses when you finish.", `
-            <article class="feature-card feature-form-card">
-                <h2>Build a practice set</h2>
-                <form id="practice-form" class="feature-form">
-                    <label for="practice-topic">Topic</label>
-                    <input id="practice-topic" name="topic" maxlength="300" required placeholder="e.g. neural networks">
-                    <label for="practice-type">Question style</label>
-                    <select id="practice-type" name="style"><option value="multiple-choice">Multiple choice</option><option value="short-answer">Short answer</option></select>
-                    <label for="practice-count">Number of questions</label>
-                    <select id="practice-count" name="count"><option>5</option><option>10</option><option>15</option></select>
-                    <label for="practice-level">Difficulty</label>
-                    <select id="practice-level" name="level"><option>Beginner</option><option selected>Intermediate</option><option>Advanced</option></select>
-                    <button class="search-submit" type="submit">Start practice in AI Assistant</button>
-                </form>
-                <p class="feature-note">Answer one question at a time in the chat. At the end, ask ScholarAI to score your answers and explain any mistakes. Your practice session is saved in your conversation history.</p>
-            </article>`);
-    }
-
-    function renderRecommendations() {
-        const markup = page("Recommendations", "Search ranked academic resources from configured providers such as OpenAlex, Crossref, and Google Books.", `
+    function renderRecommendations(title = "Recommendations") {
+        const markup = page(title, "Search academic papers and books. Results are filtered for direct topic matches.", `
             <article class="feature-card feature-form-card">
                 <h2>Find learning resources</h2>
                 <form id="recommendation-form" class="feature-form feature-inline-form">
@@ -115,10 +96,24 @@
                     <button class="search-submit" type="submit">Find resources</button>
                 </form>
                 <p id="recommendation-status" class="feature-status" role="status"></p>
-                <div id="personalized-results" class="resource-results" aria-live="polite"></div>
                 <div id="recommendation-results" class="resource-results" aria-live="polite"></div>
             </article>`);
         return markup;
+    }
+
+    function renderOpportunities() {
+        return page("Opportunities", "Search current remote roles and internships. Listings link to their original posting.", `
+            <article class="feature-card feature-form-card">
+                <h2>Find remote roles and internships</h2>
+                <form id="opportunity-form" class="feature-form feature-inline-form">
+                    <label for="opportunity-query">Role, skill, or field</label>
+                    <input id="opportunity-query" name="query" maxlength="300" required placeholder="e.g. data science internship">
+                    <button class="search-submit" type="submit">Search opportunities</button>
+                </form>
+                <p id="opportunity-status" class="feature-status" role="status"></p>
+                <div id="opportunity-results" class="resource-results" aria-live="polite"></div>
+                <p class="feature-note">Listings come from Jobicy's remote jobs feed. Check each employer page for eligibility and deadlines.</p>
+            </article>`);
     }
 
     async function submitUpload(form) {
@@ -174,46 +169,70 @@
     async function submitRecommendations(form) {
         const status = document.getElementById("recommendation-status");
         const resultsNode = document.getElementById("recommendation-results");
-        const personalizedNode = document.getElementById("personalized-results");
         const button = form.querySelector("button[type=submit]");
         button.disabled = true;
-        status.textContent = "Ranking your learning recommendations and searching academic providers…";
+        status.textContent = "Searching academic providers and checking topic matches…";
         resultsNode.innerHTML = "";
-        personalizedNode.innerHTML = "";
         const query = form.elements.query.value.trim();
         try {
             const outcomes = await Promise.allSettled([
-                window.ScholarAIAPI.generateRecommendations({ query, limit: 8, recommendation_type: "personalized" }),
                 window.ScholarAIAPI.discoverResources(query, 8),
                 window.ScholarAIAPI.recordLearningActivity({ activity_type: "search_performed", activity_metadata: { query } }),
             ]);
-            const personalized = outcomes[0].status === "fulfilled" ? outcomes[0].value.recommendations || [] : [];
-            const response = outcomes[1].status === "fulfilled" ? outcomes[1].value : null;
-            if (personalized.length) {
-                personalizedNode.innerHTML = `<h2 class="resource-section-title">Personalized for you</h2>` + personalized.map(item => `
-                    <article class="resource-card">
-                        <p class="resource-meta">${html(item.resource.resource_type)} · ${html(item.resource.provider || "ScholarAI")}</p>
-                        <h3><a href="${html(item.resource.url)}" target="_blank" rel="noopener noreferrer">${html(item.resource.title)}</a></h3>
-                        <p>${html(item.explanation.reason)}</p>
-                        ${item.explanation.highlights?.length ? `<p>${html(item.explanation.highlights.join(" · "))}</p>` : ""}
-                        <div class="resource-feedback"><button type="button" data-recommendation-feedback="helpful" data-recommendation-id="${html(item.recommendation_id)}">Helpful</button><button type="button" data-recommendation-feedback="not_helpful" data-recommendation-id="${html(item.recommendation_id)}">Not helpful</button></div>
-                    </article>`).join("");
-            }
+            const response = outcomes[0].status === "fulfilled" ? outcomes[0].value : null;
             if (!response) {
-                status.textContent = outcomes[1].reason?.message || "Academic resource search failed.";
+                status.textContent = outcomes[0].reason?.message || "Academic resource search failed.";
             } else {
-                status.textContent = `Found ${response.total_results} external resources${response.providers_failed?.length ? "; some providers were unavailable" : ""}.`;
+                status.textContent = `Found ${response.total_results} close topic matches${response.providers_failed?.length ? "; some providers were unavailable" : ""}.`;
             }
             if (!response) return;
-            resultsNode.innerHTML = (response.resources || []).map(resource => `
+            const queryTerms = query.toLowerCase().match(/[a-z0-9]+/g) || [];
+            const meaningful = queryTerms.filter(term => term.length > 2);
+            const relevant = (response.resources || []).filter(resource => {
+                const title = String(resource.title || "").toLowerCase();
+                const subject = String(resource.subject || "").toLowerCase();
+                const matchCount = meaningful.filter(term => title.includes(term) || subject.includes(term)).length;
+                return meaningful.length ? matchCount >= Math.ceil(meaningful.length * 0.5) : true;
+            });
+            resultsNode.innerHTML = relevant.map(resource => `
                 <article class="resource-card">
                     <p class="resource-meta">${html(resource.provider)}${resource.resource_type ? ` · ${html(resource.resource_type)}` : ""}${resource.published_at ? ` · ${html(String(resource.published_at).slice(0, 4))}` : ""}</p>
                     <h3><a href="${html(resource.canonical_url)}" target="_blank" rel="noopener noreferrer">${html(resource.title)}</a></h3>
                     <p>${html(resource.description || "No description provided.")}</p>
                     ${resource.authors?.length ? `<span>By ${html(resource.authors.slice(0, 3).join(", "))}</span>` : ""}
-                </article>`).join("") || "<p>No matching resources were returned. Try a broader topic.</p>";
+            </article>`).join("") || "<p>No close matches found. Try a more specific topic or different keywords.</p>";
         } catch (error) {
             status.textContent = error.message || "Resource search failed. Please try again.";
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    async function submitOpportunities(form) {
+        const status = document.getElementById("opportunity-status");
+        const results = document.getElementById("opportunity-results");
+        const button = form.querySelector("button[type=submit]");
+        const query = form.elements.query.value.trim();
+        button.disabled = true;
+        status.textContent = "Searching current remote listings…";
+        results.innerHTML = "";
+        try {
+            const response = await window.ScholarAIAPI.discoverOpportunities(query, 20);
+            const opportunities = response.opportunities || [];
+            status.textContent = `Found ${opportunities.length} listings${response.providers_failed?.length ? "; some sources were unavailable" : ""}.`;
+            results.innerHTML = opportunities.map(item => {
+                const opportunity = item.opportunity || item;
+                const url = opportunity.application_url || opportunity.official_url || opportunity.source_url;
+                if (!url) return "";
+                return `<article class="resource-card">
+                    <p class="resource-meta">${html(opportunity.opportunity_type || "Remote role")}${opportunity.location ? ` · ${html(opportunity.location)}` : " · Remote"}</p>
+                    <h3><a href="${html(url)}" target="_blank" rel="noopener noreferrer">${html(opportunity.title)}</a></h3>
+                    <p>${html(opportunity.description || "Open the original listing for role details.").slice(0, 700)}</p>
+                    ${opportunity.organizer ? `<span>${html(opportunity.organizer)}</span>` : ""}
+                </article>`;
+            }).join("") || "<p>No current listings matched. Try another role or skill.</p>";
+        } catch (error) {
+            status.textContent = error.message || "Opportunity search failed. Please try again.";
         } finally {
             button.disabled = false;
         }
@@ -243,19 +262,8 @@
             event.preventDefault(); void submitDocumentQuestion(event.target);
         } else if (event.target.id === "recommendation-form") {
             event.preventDefault(); void submitRecommendations(event.target);
-        } else if (event.target.id === "practice-form") {
-            event.preventDefault();
-            const form = event.target;
-            const topic = form.elements.topic.value.trim();
-            const style = form.elements.style.value;
-            const count = form.elements.count.value;
-            const level = form.elements.level.value;
-            const prompt = `Create an interactive ${count}-question ${style} practice test about ${topic} at ${level} difficulty. Ask one question at a time and wait for my answer before showing the next. Do not reveal the answer until I respond. Track my answers, then score the test and explain mistakes when I say I am finished.`;
-            void window.ScholarAIAPI.recordLearningActivity({
-                activity_type: "quiz_attempted",
-                activity_metadata: { topic, style, question_count: Number(count), difficulty: level },
-            }).catch(() => {});
-            window.dispatchEvent(new CustomEvent("scholarai:practice", { detail: { prompt } }));
+        } else if (event.target.id === "opportunity-form") {
+            event.preventDefault(); void submitOpportunities(event.target);
         }
     });
 
@@ -273,7 +281,9 @@
 
     window.ScholarAIFeatures = Object.freeze({
         render: name => name === "My Documents" ? renderDocuments()
-            : name === "Practice & Tests" ? renderPractice()
-                : name === "Recommendations" ? renderRecommendations() : null,
+            : name === "Learning Resources" ? renderRecommendations("Learning Resources")
+                : name === "Recommendations" ? renderRecommendations()
+                    : name === "Opportunities" ? renderOpportunities() : null,
     });
 })();
+

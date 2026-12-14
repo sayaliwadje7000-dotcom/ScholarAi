@@ -7,12 +7,8 @@ services:
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /health
-    autoDeploy: true
-    dockerCommand: >-
-      sh -c 'python -m scripts.deployment.prepare_database
-      && alembic upgrade head
-      && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}
-      --proxy-headers --forwarded-allow-ips=*'
+    autoDeployTrigger: commit
+    dockerCommand: python scripts/deployment/start_web.py
     envVars:
       - key: SCHOLARAI_ENVIRONMENT
         value: production

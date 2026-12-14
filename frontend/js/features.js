@@ -87,7 +87,7 @@
     }
 
     function renderRecommendations(title = "Recommendations") {
-        const markup = page(title, "Search academic papers and books. Results are filtered for direct topic matches.", `
+        const markup = page(title, "Find academic resources whose titles directly match your topic.", `
             <article class="feature-card feature-form-card">
                 <h2>Find learning resources</h2>
                 <form id="recommendation-form" class="feature-form feature-inline-form">
@@ -102,17 +102,17 @@
     }
 
     function renderOpportunities() {
-        return page("Opportunities", "Search current remote roles and internships. Listings link to their original posting.", `
+        return page("Opportunities", "Search remote roles, internships, and Python community events. Listings link to their source.", `
             <article class="feature-card feature-form-card">
-                <h2>Find remote roles and internships</h2>
+                <h2>Find roles and learning events</h2>
                 <form id="opportunity-form" class="feature-form feature-inline-form">
-                    <label for="opportunity-query">Role, skill, or field</label>
-                    <input id="opportunity-query" name="query" maxlength="300" required placeholder="e.g. data science internship">
+                    <label for="opportunity-query">Role, skill, workshop, or field</label>
+                    <input id="opportunity-query" name="query" maxlength="300" required placeholder="e.g. Python workshop or data science internship">
                     <button class="search-submit" type="submit">Search opportunities</button>
                 </form>
                 <p id="opportunity-status" class="feature-status" role="status"></p>
                 <div id="opportunity-results" class="resource-results" aria-live="polite"></div>
-                <p class="feature-note">Listings come from Jobicy's remote jobs feed. Check each employer page for eligibility and deadlines.</p>
+                <p class="feature-note">Remote jobs come from Jobicy. Python community events come from Python.org. Check the source page for location, eligibility, and dates.</p>
             </article>`);
     }
 
@@ -171,7 +171,7 @@
         const resultsNode = document.getElementById("recommendation-results");
         const button = form.querySelector("button[type=submit]");
         button.disabled = true;
-        status.textContent = "Searching academic providers and checking topic matches…";
+        status.textContent = "Searching for direct title and subject matches…";
         resultsNode.innerHTML = "";
         const query = form.elements.query.value.trim();
         try {
@@ -186,19 +186,13 @@
                 status.textContent = `Found ${response.total_results} close topic matches${response.providers_failed?.length ? "; some providers were unavailable" : ""}.`;
             }
             if (!response) return;
-            const queryTerms = query.toLowerCase().match(/[a-z0-9]+/g) || [];
-            const meaningful = queryTerms.filter(term => term.length > 2);
-            const relevant = (response.resources || []).filter(resource => {
-                const title = String(resource.title || "").toLowerCase();
-                const subject = String(resource.subject || "").toLowerCase();
-                const matchCount = meaningful.filter(term => title.includes(term) || subject.includes(term)).length;
-                return meaningful.length ? matchCount >= Math.ceil(meaningful.length * 0.5) : true;
-            });
+            const relevant = response.resources || [];
+            status.textContent = `Found ${relevant.length} direct topic matches${response.providers_failed?.length ? "; some providers were unavailable" : ""}.`;
             resultsNode.innerHTML = relevant.map(resource => `
                 <article class="resource-card">
                     <p class="resource-meta">${html(resource.provider)}${resource.resource_type ? ` · ${html(resource.resource_type)}` : ""}${resource.published_at ? ` · ${html(String(resource.published_at).slice(0, 4))}` : ""}</p>
                     <h3><a href="${html(resource.canonical_url)}" target="_blank" rel="noopener noreferrer">${html(resource.title)}</a></h3>
-                    <p>${html(resource.description || "No description provided.")}</p>
+                    <p>${html(cleanDescription(resource.description) || "No description provided.")}</p>
                     ${resource.authors?.length ? `<span>By ${html(resource.authors.slice(0, 3).join(", "))}</span>` : ""}
             </article>`).join("") || "<p>No close matches found. Try a more specific topic or different keywords.</p>";
         } catch (error) {
@@ -214,7 +208,7 @@
         const button = form.querySelector("button[type=submit]");
         const query = form.elements.query.value.trim();
         button.disabled = true;
-        status.textContent = "Searching current remote listings…";
+        status.textContent = "Searching current roles and event listings…";
         results.innerHTML = "";
         try {
             const response = await window.ScholarAIAPI.discoverOpportunities(query, 20);
@@ -236,6 +230,12 @@
         } finally {
             button.disabled = false;
         }
+    }
+
+    function cleanDescription(value) {
+        if (!value) return "";
+        const parsed = new DOMParser().parseFromString(String(value), "text/html");
+        return (parsed.body.textContent || "").replace(/\s+/g, " ").trim();
     }
 
     document.addEventListener("click", async event => {

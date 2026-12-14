@@ -166,41 +166,6 @@ h3 {
     padding-top: 28px;
 }
 
-.sidebar-help {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    margin-bottom: 22px;
-    padding: 14px 10px;
-    border: 1px solid #27272A;
-    border-radius: var(--radius-md);
-}
-
-.help-icon {
-    display: grid;
-    width: 25px;
-    height: 25px;
-    flex-shrink: 0;
-    place-items: center;
-    color: #D4D4D8;
-    background: #27272A;
-    border-radius: 7px;
-    font-size: 12px;
-}
-
-.help-title {
-    color: #F4F4F5;
-    font-size: 12px;
-    font-weight: 600;
-}
-
-.help-description {
-    margin-top: 4px;
-    color: #A1A1AA;
-    font-size: 10px;
-    line-height: 1.5;
-}
-
 .profile {
     display: flex;
     align-items: center;

@@ -13,6 +13,7 @@ from app.integrations.opportunities.exceptions import (
 from app.integrations.opportunities.providers import (
     AdzunaProvider,
     JobicyProvider,
+    PythonEventsProvider,
 )
 
 
@@ -54,6 +55,10 @@ class OpportunityProviderRegistry:
         # Jobicy's public feed requires no credentials. It is cached by
         # the provider for one hour to respect the source's usage guidance.
         self._providers["jobicy"] = JobicyProvider(
+            client=self.client,
+            settings=self.settings,
+        )
+        self._providers["python_events"] = PythonEventsProvider(
             client=self.client,
             settings=self.settings,
         )

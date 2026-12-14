@@ -12,6 +12,11 @@ from app.schemas.external_resources import (
 
 RELEVANCE_ALGORITHM_VERSION = "1.0.0"
 
+RESOURCE_INTENT_TERMS = frozenset({
+    "book", "books", "basics", "guide", "introduction", "notes",
+    "note", "pdf", "tutorial", "tutorials", "textbook",
+})
+
 
 DEFAULT_FIELD_WEIGHTS = {
     "title_phrase": 30.0,
@@ -616,7 +621,27 @@ class ResourceRelevanceRanker:
         query: str,
     ) -> bool:
         """Keep results whose title or subject directly matches a query."""
-        query_terms = set(self._tokenize(query))
+        acronym_expansions = {
+            "ann": "artificial neural network",
+            "ai": "artificial intelligence",
+            "ml": "machine learning",
+            "nlp": "natural language processing",
+            "cnn": "convolutional neural network",
+            "rnn": "recurrent neural network",
+            "cv": "computer vision",
+        }
+        raw_terms = self._tokenize(query)
+        if len(raw_terms) == 1 and raw_terms[0] in acronym_expansions:
+            phrase = acronym_expansions[raw_terms[0]]
+            searchable = self._tokenize(
+                f"{resource.title} {resource.subject or ''} {resource.description or ''}"
+            )
+            phrase_terms = self._tokenize(phrase)
+            # An acronym such as ANN is also a person's name. Require its
+            # expanded technical meaning, never an author or incidental token.
+            return all(term in searchable for term in phrase_terms)
+
+        query_terms = set(raw_terms) - RESOURCE_INTENT_TERMS
         if not query_terms:
             return False
 
@@ -625,9 +650,11 @@ class ResourceRelevanceRanker:
         ))
         matched = query_terms & title_subject_terms
         coverage = len(matched) / len(query_terms)
-        required_coverage = 1.0 if len(query_terms) <= 2 else 0.6
+        # Keep query intent strict. Authors and provider metadata are not
+        # evidence that a paper is about the requested topic.
+        required_coverage = 1.0
         return (
             coverage >= required_coverage
-            and self._relevance_score(resource) >= 12.0
+            and bool(matched)
         )
 

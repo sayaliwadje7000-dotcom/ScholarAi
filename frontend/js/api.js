@@ -244,7 +244,7 @@
             method: "POST",
             body: JSON.stringify({
                 query,
-                is_remote: true,
+                is_remote: null,
                 limit_per_provider: Math.min(50, Math.max(1, limit)),
                 max_results: Math.min(100, Math.max(1, limit)),
                 ranking_limit: Math.min(100, Math.max(1, limit)),

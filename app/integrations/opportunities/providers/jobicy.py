@@ -19,6 +19,12 @@ class JobicyProvider(BaseOpportunityProvider):
     provider_name = "jobicy"
     BASE_URL = "https://jobicy.com/api/jobs"
     CACHE_SECONDS = 3600
+    TECH_SKILLS = {
+        "python", "java", "javascript", "typescript", "react", "angular",
+        "vue", "node", "sql", "postgres", "postgresql", "mysql", "aws",
+        "azure", "gcp", "docker", "kubernetes", "linux", "go", "golang",
+        "rust", "ruby", "django", "fastapi", "flask", "git", "c++", "c#",
+    }
 
     def __init__(self, client: httpx.AsyncClient, settings: OpportunityProviderSettings):
         super().__init__(client=client, settings=settings)
@@ -97,18 +103,29 @@ class JobicyProvider(BaseOpportunityProvider):
                 })
             self._feed_cache = (now, records)
 
-        matches = []
+        direct_matches = []
+        skill_matches = []
         for record in records:
-            searchable = " ".join((
+            role_terms = set(re.findall(r"[a-z0-9+#]+", " ".join((
                 record["title"],
-                str(record.get("organizer") or ""),
                 str(record.get("opportunity_metadata", {}).get("industry") or ""),
                 str(record.get("opportunity_metadata", {}).get("job_type") or ""),
-                str(record.get("description") or ""),
-            )).casefold()
-            matched = sum(1 for term in set(terms) if term in searchable)
-            if matched >= (1 if len(set(terms)) == 1 else (len(set(terms)) + 1) // 2):
-                matches.append(record)
+            )).casefold()))
+            if set(terms).issubset(role_terms):
+                direct_matches.append(record)
+                continue
+
+            # Skills often appear in requirements rather than job titles.
+            # Search descriptions as a fallback only for an exact, known skill.
+            if len(set(terms)) == 1 and terms[0] in self.TECH_SKILLS:
+                description_terms = set(re.findall(
+                    r"[a-z0-9+#]+",
+                    str(record.get("description") or "").casefold(),
+                ))
+                if terms[0] in description_terms:
+                    skill_matches.append(record)
+
+        matches = direct_matches or skill_matches
         return matches[:min(limit, self.settings.max_results_per_provider)]
 
     @staticmethod

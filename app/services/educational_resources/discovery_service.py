@@ -24,6 +24,7 @@ from app.services.educational_resources.discovery_exceptions import (
     ResourceDiscoveryValidationError,
 )
 
+
 from app.services.educational_resources.normalization import (
     ResourceDeduplicationService,
 )
@@ -35,6 +36,16 @@ from app.services.educational_resources.quality_assessor import (
 from app.services.educational_resources.relevance_ranker import (
     ResourceRelevanceRanker,
 )
+
+RESOURCE_QUERY_EXPANSIONS = {
+    "ann": "artificial neural network",
+    "ai": "artificial intelligence",
+    "ml": "machine learning",
+    "nlp": "natural language processing",
+    "cnn": "convolutional neural network",
+    "rnn": "recurrent neural network",
+    "cv": "computer vision",
+}
 
 
 class ResourceDiscoveryService:
@@ -412,7 +423,9 @@ class ResourceDiscoveryService:
         tasks = [
             self._search_provider(
                 provider_name=name,
-                query=request.query,
+                query=RESOURCE_QUERY_EXPANSIONS.get(
+                    request.query.casefold(), request.query
+                ),
                 limit=request.limit_per_provider,
                 semaphore=semaphore,
             )
